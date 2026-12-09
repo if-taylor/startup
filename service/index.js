@@ -143,6 +143,45 @@ async function requireAuth(req, res, next) {
     }
 }
 
+// POST /api/friends - Add a friend
+apiRouter.post('/friends', requireAuth, async (req, res) => {
+    const { email } = req.body;
+
+    if (typeof email !== 'string' || !email.trim()) {
+        return res.status(400).send({ message: 'Email is required' });
+    }
+
+    const friendEmail = email.trim();
+
+    if (friendEmail === req.user.email) {
+        return res.status(400).send({ message: 'You cannot add yourself' });
+    }
+
+    const friend = await database.userCollection.findOne({
+        email: friendEmail,
+    });
+
+    if (!friend) {
+        return res.status(404).send({ message: 'User not found' });
+    }
+
+    const result = await database.userCollection.updateOne(
+        { email: req.user.email },
+        { $addToSet: { friends: friendEmail } }
+    );
+
+    if (result.modifiedCount === 0) {
+        return res.status(409).send({ message: 'Friend already added' });
+    }
+
+    res.status(201).send({ message: 'Friend added successfully' });
+});
+
+// GET /api/friends/updates - Retrieve received goal updates
+apiRouter.get('/friends/updates', requireAuth, async (req, res) => {
+    res.send(req.user.friendUpdates || []);
+});
+
 // GET /api/goals - Retrieve user's goals
 apiRouter.get('/goals', requireAuth, async (req, res) => {
     const userGoals = await database.goalCollection
