@@ -165,9 +165,9 @@ For this deliverable I did the following. I checked the box `[x]` and added a de
 
 For this deliverable I did the following. I checked the box `[x]` and added a description for things I completed.
 
-- [ ] I completed the prerequisites for this deliverable (Simon deployed, GitHub link, Git commits)
-- [ ] **Backend listens for WebSocket connection** - I did not complete this part of the deliverable.
-- [ ] **Frontend makes WebSocket connection** - I did not complete this part of the deliverable.
-- [ ] **Data sent over WebSocket connection** - I did not complete this part of the deliverable.
-- [ ] **WebSocket data displayed** - I did not complete this part of the deliverable.
-- [ ] **Application is fully functional** - I did not complete this part of the deliverable.
+- [x] I completed the prerequisites for this deliverable (Simon deployed, GitHub link, Git commits)
+- [x] **Backend listens for WebSocket connection** - Implemented an authenticated WebSocket server that manages active user connections.
+- [x] **Frontend makes WebSocket connection** - The frontend establishes a WebSocket connection upon login and maintains it across application pages.
+- [x] **Data sent over WebSocket connection** - Goal creation and progress updates are sent to connected users who have added the goal owner as a friend.
+- [x] **WebSocket data displayed** - The dashboard displays real-time friend goal notifications, with the five most recent received updates stored in MongoDB.
+- [x] **Application is fully functional** - Removed mock friend notifications, implemented the Add Friend interface, and added customizable weather locations. All intended application features are functional.
