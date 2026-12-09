@@ -523,6 +523,7 @@ footer p {
     text-decoration: underline;
 }
 
+
 @media (max-width: 750px) {
     .nav-brand {
         padding-left: 1.2rem;
@@ -558,4 +559,16 @@ footer p {
         background-color: #4d535a;
     }
 
+}
+
+
+.weather-card {
+    background-color: white;
+    border-radius: 12px;
+    border: 1px solid #e5e7eb;
+    text-align: left;
+}
+
+.weather-card p {
+    margin-bottom: 8px;
 }

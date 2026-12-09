@@ -144,6 +144,48 @@ async function requireAuth(req, res, next) {
     }
 }
 
+// GET /api/weather/location - Retrieve preferred weather location
+apiRouter.get('/weather/location', requireAuth, (req, res) => {
+    res.send(req.user.weatherLocation || {
+        name: 'Salt Lake City, Utah, United States',
+        latitude: 40.76,
+        longitude: -111.89,
+    });
+});
+
+// PUT /api/weather/location - Save preferred weather location
+apiRouter.put('/weather/location', requireAuth, async (req, res) => {
+    const { name, latitude, longitude } = req.body;
+
+    if (
+        typeof name !== 'string' ||
+        !name.trim() ||
+        !Number.isFinite(latitude) ||
+        !Number.isFinite(longitude) ||
+        latitude < -90 ||
+        latitude > 90 ||
+        longitude < -180 ||
+        longitude > 180
+    ) {
+        return res.status(400).send({
+            message: 'Invalid weather location',
+        });
+    }
+
+    const weatherLocation = {
+        name: name.trim(),
+        latitude,
+        longitude,
+    };
+
+    await database.userCollection.updateOne(
+        { email: req.user.email },
+        { $set: { weatherLocation } }
+    );
+
+    res.send(weatherLocation);
+});
+
 // POST /api/friends - Add a friend
 apiRouter.post('/friends', requireAuth, async (req, res) => {
     const { email } = req.body;

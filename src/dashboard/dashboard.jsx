@@ -29,6 +29,11 @@ export function Dashboard({ userName, friendUpdates }) {
         .slice(0, 3);
 
     const [weather, setWeather] = React.useState(null);
+    const [weatherLocation, setWeatherLocation] = React.useState(null);
+    const [showLocationSearch, setShowLocationSearch] = React.useState(false);
+    const [citySearch, setCitySearch] = React.useState('');
+    const [cityResults, setCityResults] = React.useState([]);
+    const [weatherError, setWeatherError] = React.useState('');
 
     const [showAddFriend, setShowAddFriend] = React.useState(false);
     const [friendEmail, setFriendEmail] = React.useState('');
@@ -135,10 +140,52 @@ export function Dashboard({ userName, friendUpdates }) {
     }, [userName]);
 
     React.useEffect(() => {
-        async function loadWeather() {
+        let cancelled = false;
+
+        setWeatherLocation(null);
+        setWeather(null);
+
+        async function loadLocation() {
             try {
+                const response = await fetch('/api/weather/location');
+
+                if (!response.ok) {
+                    throw new Error('Failed to load weather location');
+                }
+
+                const location = await response.json();
+
+                if (!cancelled) {
+                    setWeatherLocation(location);
+                }
+            } catch (error) {
+                if (!cancelled) {
+                    setWeatherError(error.message);
+                }
+            }
+        }
+
+        loadLocation();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [userName]);
+
+    React.useEffect(() => {
+        if (!weatherLocation) return;
+
+        let cancelled = false;
+
+        async function loadWeather() {
+            setWeather(null);
+            setWeatherError('');
+
+            try {
+                const { latitude, longitude, name } = weatherLocation;
+
                 const response = await fetch(
-                    'https://api.open-meteo.com/v1/forecast?latitude=40.76&longitude=-111.89&current=temperature_2m,weather_code&temperature_unit=fahrenheit'
+                    `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,weather_code&temperature_unit=fahrenheit`
                 );
 
                 if (!response.ok) {
@@ -166,18 +213,26 @@ export function Dashboard({ userName, friendUpdates }) {
                     95: 'Thunderstorm',
                 };
 
-                setWeather({
-                    temperature: Math.round(data.current.temperature_2m),
-                    condition: weatherCodes[data.current.weather_code] || 'Mixed conditions',
-                    location: 'Salt Lake City',
-                });
+                if (!cancelled) {
+                    setWeather({
+                        temperature: Math.round(data.current.temperature_2m),
+                        condition: weatherCodes[data.current.weather_code] || 'Mixed conditions',
+                        location: name,
+                    });
+                }
             } catch (error) {
-                console.error('Failed to load weather:', error);
+                if (!cancelled) {
+                    setWeatherError(error.message);
+                }
             }
         }
 
         loadWeather();
-    }, []);
+
+        return () => {
+            cancelled = true;
+        };
+    }, [weatherLocation]);
 
     React.useEffect(() => {
         let cancelled = false;
@@ -206,6 +261,65 @@ export function Dashboard({ userName, friendUpdates }) {
             cancelled = true;
         };
     }, [userName]);
+
+    async function searchCities(event) {
+        event.preventDefault();
+
+        setWeatherError('');
+        setCityResults([]);
+
+        try {
+            const response = await fetch(
+                `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(citySearch.trim())}&count=5&language=en&format=json`
+            );
+
+            if (!response.ok) {
+                throw new Error('Location search failed');
+            }
+
+            const data = await response.json();
+
+            setCityResults(data.results || []);
+
+            if (!data.results?.length) {
+                setWeatherError('No matching locations found');
+            }
+        } catch (error) {
+            setWeatherError(error.message);
+        }
+    }
+
+    async function selectCity(city) {
+        setWeatherError('');
+
+        const location = {
+            name: [...new Set([city.name, city.admin1, city.country]
+                .filter(Boolean))].join(', '),
+            latitude: city.latitude,
+            longitude: city.longitude,
+        };
+
+        try {
+            const response = await fetch('/api/weather/location', {
+                method: 'PUT',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(location),
+            });
+
+            if (!response.ok) {
+                throw new Error('Failed to save location');
+            }
+
+            setWeatherLocation(await response.json());
+            setShowLocationSearch(false);
+            setCitySearch('');
+            setCityResults([]);
+        } catch (error) {
+            setWeatherError(error.message);
+        }
+    }
 
     async function addFriend(event) {
         event.preventDefault();
@@ -589,15 +703,86 @@ export function Dashboard({ userName, friendUpdates }) {
             </section>
 
             {/* Weather information from a third-party service */}
-            <section className="weather-section p-4 mb-4">
-                <h3 className="fw-light fs-4">Current Weather</h3>
+            <section className="weather-card p-4 mb-4">
+                <h3 className="fw-normal fs-4 mb-3">Current Weather</h3>
+
+                {weatherLocation && (
+                    <p className="mb-2">{weatherLocation.name}</p>
+                )}
+
                 {weather && (
                     <>
-                        <p>{weather.location}</p>
-                        <p>{weather.temperature}°F</p>
-                        <p>{weather.condition}</p>
+                        <div className="fs-1 fw-bold">
+                            {weather.temperature}°F
+                        </div>
+                        <p className="mb-3">{weather.condition}</p>
                     </>
                 )}
+
+                {!weather && !weatherError && (
+                    <p className="text-muted">Loading weather...</p>
+                )}
+
+                <div className="text-center">
+                    <button
+                        className={`btn ${showLocationSearch ? 'btn-secondary' : 'btn-primary'}`}
+                        onClick={() => {
+                            setShowLocationSearch(!showLocationSearch);
+                            setCityResults([]);
+                            setCitySearch('');
+                        }}
+                    >
+                        {showLocationSearch ? 'Cancel' : 'Change Location'}
+                    </button>
+                </div>
+
+                {showLocationSearch && (
+                    <div className="border-top mt-3 pt-3">
+                        <form onSubmit={searchCities}>
+                            <label htmlFor="citySearch" className="form-label">
+                                City name
+                            </label>
+
+                            <div className="input-group mb-3">
+                                <input
+                                    id="citySearch"
+                                    className="form-control"
+                                    value={citySearch}
+                                    onChange={(event) => setCitySearch(event.target.value)}
+                                    placeholder="Enter a city"
+                                    minLength={2}
+                                    required
+                                />
+
+                                <button className="btn btn-primary" type="submit">
+                                    Search
+                                </button>
+                            </div>
+                        </form>
+
+                        <div className="list-group">
+                            {cityResults.map((city) => (
+                                <button
+                                    key={city.id}
+                                    type="button"
+                                    className="list-group-item list-group-item-action"
+                                    onClick={() => selectCity(city)}
+                                >
+                                    {[...new Set([city.name, city.admin1, city.country]
+                                        .filter(Boolean))].join(', ')}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
+                {weatherError && (
+                    <p className="text-danger mt-3">{weatherError}</p>
+                )}
+
+                <div className="text-muted small mt-3">
+                    Weather data by <a href="https://open-meteo.com/">Open-Meteo</a>
+                </div>
             </section>
 
             <section className="p-4 mb-4">
