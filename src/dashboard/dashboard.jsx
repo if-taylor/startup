@@ -30,14 +30,7 @@ export function Dashboard({ userName }) {
 
     const [weather, setWeather] = React.useState(null);
 
-    const [friendUpdates, setFriendUpdates] = React.useState([
-        {
-            id: crypto.randomUUID(),
-            user: 'Alex',
-            goal: 'Run a 5K',
-            progress: 62,
-        },
-    ]);
+    const [friendUpdates, setFriendUpdates] = React.useState([]);
 
     React.useEffect(() => {
         let cancelled = false;
@@ -212,40 +205,65 @@ export function Dashboard({ userName }) {
     }, [userName]);
 
     React.useEffect(() => {
-        const interval = setInterval(() => {
-            // Mock WebSocket update
-            const mockUpdates = [
-                {
-                    user: 'Alex',
-                    goal: 'Run a 5K',
-                    progress: Math.floor(Math.random() * 101),
-                },
-                {
-                    user: 'Jordan',
-                    goal: 'Read 20 Books',
-                    progress: Math.floor(Math.random() * 101),
-                },
-                {
-                    user: 'Sam',
-                    goal: 'Learn Guitar',
-                    progress: Math.floor(Math.random() * 101),
-                },
-            ];
+        let cancelled = false;
 
-            const randomUpdate =
-                mockUpdates[Math.floor(Math.random() * mockUpdates.length)];
+        setFriendUpdates([]);
 
-            setFriendUpdates((previousUpdates) => [
-                {
-                    id: crypto.randomUUID(),
-                    ...randomUpdate,
-                },
-                ...previousUpdates,
-            ].slice(0, 5));
-        }, 30000);
+        const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
+        const socket = new WebSocket(
+            `${protocol}://${window.location.host}/ws`
+        );
 
-        return () => clearInterval(interval);
-    }, []);
+        socket.onopen = async () => {
+            console.log('WebSocket connected');
+
+            try {
+                const response = await fetch('/api/friends/updates');
+
+                if (!response.ok) {
+                    throw new Error('Failed to load friend updates');
+                }
+
+                const updates = await response.json();
+
+                if (!cancelled) {
+                    setFriendUpdates((previous) =>
+                        [...previous, ...updates]
+                            .filter((update, index, all) =>
+                                all.findIndex((item) => item.id === update.id) === index
+                            )
+                            .slice(0, 5)
+                    );
+                }
+            } catch (error) {
+                console.error(error);
+            }
+        };
+
+        socket.onmessage = (message) => {
+            if (cancelled) return;
+
+            try {
+                const update = JSON.parse(message.data);
+
+                setFriendUpdates((previous) => [
+                    update,
+                    ...previous.filter((item) => item.id !== update.id),
+                ].slice(0, 5));
+            } catch (error) {
+                console.error('Failed to process friend update:', error);
+            }
+        };
+
+        socket.onclose = () => {
+            console.log('WebSocket disconnected');
+        };
+
+        return () => {
+            cancelled = true;
+            socket.close();
+        };
+    }, [userName]);
 
     function getDateKey(date = new Date()) {
         const year = date.getFullYear();
@@ -612,7 +630,11 @@ export function Dashboard({ userName }) {
 
             <section className="p-4 mb-4">
                 <h2 className="fw-light fs-4">My Friends' Goals</h2>
-                {/* Shared progress will eventually update in real time through WebSockets. */}
+
+                {friendUpdates.length === 0 && (
+                    <p className="text-muted">No friend updates yet.</p>
+                )}
+
                 <ul className="friends-goals">
                     {friendUpdates.map((update) => (
                         <li key={update.id}>
