@@ -4,6 +4,7 @@ const cookieParser = require('cookie-parser');
 const bcrypt = require('bcryptjs');
 const { randomUUID } = require('crypto');
 const database = require('./database.js');
+const { peerProxy } = require('./peerProxy.js');
 
 const app = express();
 const authCookieName = 'token';
@@ -599,9 +600,12 @@ async function startServer() {
     try {
         await database.connectDatabase();
 
-        app.listen(port, () => {
+        const httpService = app.listen(port, () => {
             console.log(`LiveMyGospel service listening on port ${port}`);
         });
+
+        peerProxy(httpService);
+
     } catch (error) {
         console.error('Database connection failed:', error.message);
         process.exit(1);
