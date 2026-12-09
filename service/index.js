@@ -183,6 +183,20 @@ apiRouter.get('/friends/updates', requireAuth, async (req, res) => {
     res.send(req.user.friendUpdates || []);
 });
 
+function getGoalProgress(goal) {
+    if (goal.tasks.length === 0) {
+        return 0;
+    }
+
+    const completedTasks = goal.tasks.filter(
+        (task) => task.completed
+    ).length;
+
+    return Math.round(
+        (completedTasks / goal.tasks.length) * 100
+    );
+}
+
 // GET /api/goals - Retrieve user's goals
 apiRouter.get('/goals', requireAuth, async (req, res) => {
     const userGoals = await database.goalCollection
@@ -314,10 +328,15 @@ apiRouter.put('/goals/:id', requireAuth, async (req, res) => {
         { projection: { _id: 0 } }
     );
 
-    if (updatedGoal && Object.keys(updates).length > 0) {
-        await notifyFriends(updatedGoal).catch((error) => {
-            console.error('Failed to notify friends:', error);
-        });
+    if (updatedGoal) {
+        const oldProgress = getGoalProgress(goal);
+        const newProgress = getGoalProgress(updatedGoal);
+
+        if (goal.name !== updatedGoal.name || oldProgress !== newProgress) {
+            await notifyFriends(updatedGoal).catch((error) => {
+                console.error('Failed to notify friends:', error);
+            });
+        }
     }
 
     res.send(updatedGoal);

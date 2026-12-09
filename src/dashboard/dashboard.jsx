@@ -1,6 +1,6 @@
 import React from 'react';
 
-export function Dashboard({ userName }) {
+export function Dashboard({ userName, friendUpdates }) {
     const [habits, setHabits] = React.useState([]);
     const [habitError, setHabitError] = React.useState('');
 
@@ -30,7 +30,10 @@ export function Dashboard({ userName }) {
 
     const [weather, setWeather] = React.useState(null);
 
-    const [friendUpdates, setFriendUpdates] = React.useState([]);
+    const [showAddFriend, setShowAddFriend] = React.useState(false);
+    const [friendEmail, setFriendEmail] = React.useState('');
+    const [friendMessage, setFriendMessage] = React.useState('');
+    const [friendError, setFriendError] = React.useState('');
 
     React.useEffect(() => {
         let cancelled = false;
@@ -204,66 +207,35 @@ export function Dashboard({ userName }) {
         };
     }, [userName]);
 
-    React.useEffect(() => {
-        let cancelled = false;
+    async function addFriend(event) {
+        event.preventDefault();
 
-        setFriendUpdates([]);
+        setFriendError('');
+        setFriendMessage('');
 
-        const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
-        const socket = new WebSocket(
-            `${protocol}://${window.location.host}/ws`
-        );
+        try {
+            const response = await fetch('/api/friends', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    email: friendEmail.trim(),
+                }),
+            });
 
-        socket.onopen = async () => {
-            console.log('WebSocket connected');
+            const data = await response.json();
 
-            try {
-                const response = await fetch('/api/friends/updates');
-
-                if (!response.ok) {
-                    throw new Error('Failed to load friend updates');
-                }
-
-                const updates = await response.json();
-
-                if (!cancelled) {
-                    setFriendUpdates((previous) =>
-                        [...previous, ...updates]
-                            .filter((update, index, all) =>
-                                all.findIndex((item) => item.id === update.id) === index
-                            )
-                            .slice(0, 5)
-                    );
-                }
-            } catch (error) {
-                console.error(error);
+            if (!response.ok) {
+                throw new Error(data.message);
             }
-        };
 
-        socket.onmessage = (message) => {
-            if (cancelled) return;
-
-            try {
-                const update = JSON.parse(message.data);
-
-                setFriendUpdates((previous) => [
-                    update,
-                    ...previous.filter((item) => item.id !== update.id),
-                ].slice(0, 5));
-            } catch (error) {
-                console.error('Failed to process friend update:', error);
-            }
-        };
-
-        socket.onclose = () => {
-            console.log('WebSocket disconnected');
-        };
-
-        return () => {
-            cancelled = true;
-            socket.close();
-        };
-    }, [userName]);
+            setFriendMessage('Friend added successfully!');
+            setFriendEmail('');
+        } catch (error) {
+            setFriendError(error.message);
+        }
+    }
 
     function getDateKey(date = new Date()) {
         const year = date.getFullYear();
@@ -644,6 +616,48 @@ export function Dashboard({ userName }) {
                         </li>
                     ))}
                 </ul>
+
+                <div className="text-center">
+                    <button
+                        className={`btn ${showAddFriend ? 'btn-secondary' : 'btn-primary'} mb-3`}
+                        onClick={() => {
+                            setShowAddFriend(!showAddFriend);
+                            setFriendError('');
+                            setFriendMessage('');
+                        }}
+                    >
+                        {showAddFriend ? 'Cancel' : 'Add Friend'}
+                    </button>
+                </div>
+
+                {showAddFriend && (
+                    <form className="border rounded p-3 mb-3" onSubmit={addFriend}>
+                        <label htmlFor="friendEmail" className="form-label">
+                            Enter your friend's email address
+                        </label>
+
+                        <input
+                            id="friendEmail"
+                            type="email"
+                            className="form-control mb-2"
+                            value={friendEmail}
+                            onChange={(event) => setFriendEmail(event.target.value)}
+                            required
+                        />
+
+                        <button type="submit" className="btn btn-primary">
+                            Add Friend
+                        </button>
+
+                        {friendError && (
+                            <p className="text-danger mt-2">{friendError}</p>
+                        )}
+
+                        {friendMessage && (
+                            <p className="text-success mt-2">{friendMessage}</p>
+                        )}
+                    </form>
+                )}
             </section>
         </main>
     );
