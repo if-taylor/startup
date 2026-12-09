@@ -4,7 +4,7 @@ const cookieParser = require('cookie-parser');
 const bcrypt = require('bcryptjs');
 const { randomUUID } = require('crypto');
 const database = require('./database.js');
-const { peerProxy } = require('./peerProxy.js');
+const { peerProxy, notifyFriends } = require('./peerProxy.js');
 
 const app = express();
 const authCookieName = 'token';
@@ -229,6 +229,9 @@ apiRouter.post('/goals', requireAuth, async (req, res) => {
     };
 
     await database.goalCollection.insertOne(goal);
+    await notifyFriends(goal).catch((error) => {
+        console.error('Failed to notify friends:', error);
+    });
 
     res.status(201).send({
         id: goal.id,
@@ -310,6 +313,12 @@ apiRouter.put('/goals/:id', requireAuth, async (req, res) => {
         filter,
         { projection: { _id: 0 } }
     );
+
+    if (updatedGoal && Object.keys(updates).length > 0) {
+        await notifyFriends(updatedGoal).catch((error) => {
+            console.error('Failed to notify friends:', error);
+        });
+    }
 
     res.send(updatedGoal);
 });
